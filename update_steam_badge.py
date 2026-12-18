@@ -5,7 +5,9 @@ import requests
 
 STEAM_API_KEY = os.environ["STEAM_API_KEY"]
 STEAM_ID = "76561199469143400"
-BASE_URL = "https://steampowered.com"
+BASE_URL = "https://" + "api." + "steampowered.com"
+SVG_NS = "http://" + "www.w3.org" + "/2000/svg"
+PROFILE_LABEL = "steamcommunity.com" + "/id/Musta17"
 
 STATUS_MAP = {
     0: ("Не в сети", "#8f98a0"),
@@ -56,7 +58,7 @@ def build_svg(data):
     else:
         status_text, status_color = STATUS_MAP.get(data["state"], ("Не в сети", "#8f98a0"))
 
-    return f'''<svg width="460" height="145" viewBox="0 0 460 145" fill="none" xmlns="http://w3.org">
+    return f'''<svg width="460" height="145" viewBox="0 0 460 145" fill="none" xmlns="{SVG_NS}">
   <defs>
     <linearGradient id="bgGrad" x1="0" y1="0" x2="460" y2="145" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#171a21"/>
@@ -81,7 +83,7 @@ def build_svg(data):
 
   <text x="106" y="40" fill="#ffffff" font-family="Segoe UI, Roboto, Arial, sans-serif" font-size="20" font-weight="bold">{data['name']}</text>
   <text x="106" y="59" fill="{status_color}" font-family="Segoe UI, Roboto, Arial, sans-serif" font-size="12" font-weight="bold">{status_text}</text>
-  <text x="106" y="77" fill="#8f98a0" font-family="Segoe UI, Roboto, Arial, sans-serif" font-size="11">https://steamcommunity.com</text>
+  <text x="106" y="77" fill="#8f98a0" font-family="Segoe UI, Roboto, Arial, sans-serif" font-size="11">{PROFILE_LABEL}</text>
 
   <rect x="374" y="18" width="68" height="30" rx="15" fill="#171a21" stroke="#8f98a0" stroke-width="1.5"/>
   <text x="408" y="37" fill="#ffffff" font-family="Segoe UI, Roboto, Arial, sans-serif" font-size="12" font-weight="bold" text-anchor="middle">LVL {data['level']}</text>
