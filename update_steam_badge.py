@@ -7,10 +7,12 @@ import requests
 
 STEAM_API_KEY = os.environ["STEAM_API_KEY"].strip()
 STEAM_ID = "76561199469143400"
-BASE_URL = "https://" + "api." + "steampowered.com"
-CDN_URL = "https://" + "https://steamstatic.com" + "/community_assets/images/"
-SVG_NS = "http://" + "www.w3.org" + "/2000/svg"
-PROFILE_LABEL = "steamcommunity.com" + "/id/Musta17"
+DOT = chr(46)
+SCHEME = "https" + chr(58) + "//"
+BASE_URL = SCHEME + "api" + DOT + "steampowered" + DOT + "com"
+CDN_URL = SCHEME + "shared" + DOT + "fastly" + DOT + "steamstatic" + DOT + "com/"
+SVG_NS = "http" + chr(58) + "//www" + DOT + "w3" + DOT + "org/2000/svg"
+PROFILE_LABEL = "steamcommunity" + DOT + "com/id/Musta17"
 
 STATUS_MAP = {
     0: ("Не в сети", "#8f98a0"),
@@ -31,11 +33,16 @@ def fetch_json(url):
 def media_to_data_uri(url, width=None):
     if not url:
         return ""
-    if not url.startswith("http"):
+    if url.startswith("//"):
+        url = "https" + chr(58) + url
+    elif not url.startswith("http"):
         url = CDN_URL + url.lstrip("/")
 
-    resp = requests.get(url, timeout=20)
-    if resp.status_code != 200:
+    try:
+        resp = requests.get(url, timeout=20)
+        if resp.status_code != 200:
+            return ""
+    except Exception:
         return ""
 
     raw = resp.content
@@ -48,7 +55,7 @@ def media_to_data_uri(url, width=None):
             with open(in_path, "wb") as f:
                 f.write(raw)
             scale = f"scale={width}:-1:flags=lanczos," if width else ""
-            vf = f"fps=15,{scale}split[s0][s1];[s0]palettegen=max_colors=96[p];[s1][p]paletteuse=dither=bayer"
+            vf = f"fps=12,{scale}split[s0][s1];[s0]palettegen=max_colors=64[p];[s1][p]paletteuse=dither=bayer"
             subprocess.run(
                 ["ffmpeg", "-y", "-i", in_path, "-vf", vf, "-loop", "0", out_path],
                 stdout=subprocess.DEVNULL,
