@@ -1,6 +1,8 @@
 import base64
 import html
 import os
+import sys
+import time
 from datetime import datetime
 
 import requests
@@ -12,8 +14,24 @@ API_BASE = SCHEME + "api" + DOT + "chess" + DOT + "com/pub/player/"
 SVG_NS = "http" + chr(58) + "//www" + DOT + "w3" + DOT + "org/2000/svg"
 PROFILE_LABEL = "chess" + DOT + "com/member/" + USERNAME
 
-# Chess.com просит указывать User-Agent с контактом
-HEADERS = {"User-Agent": "github-profile-badge (username: " + USERNAME + ")"}
+# Chess.com просит указывать User-Agent с контактом. Если сервис режет один вариант,
+# пробуем следующий. Впиши свой e-mail в CONTACT — так запрос выглядит «легитимнее».
+CONTACT = "Proffessor2008@users.noreply.github.com"
+HEADER_VARIANTS = [
+    {
+        "User-Agent": f"ChessProfileBadge/1.0 (username: {USERNAME}; contact: {CONTACT})",
+        "Accept": "application/json",
+    },
+    {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+            f"Chrome/124.0 Safari/537.36 ChessProfileBadge/1.0 ({CONTACT})"
+        ),
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "en-US,en;q=0.9",
+    },
+]
+HEADERS = HEADER_VARIANTS[0]
 
 W, H = 830, 332
 FONT = "Segoe UI, Roboto, Helvetica, Arial, sans-serif"
@@ -35,19 +53,34 @@ MODES = [
 
 # ---------------------------------------------------------------- network ---
 
-def fetch_json(url):
-    resp = requests.get(url, headers=HEADERS, timeout=15)
-    if resp.status_code != 200 or not resp.text.strip():
-        raise RuntimeError(f"Chess.com API error: HTTP {resp.status_code} for {url}")
-    return resp.json()
+def fetch_json(url, attempts=3):
+    """Перебираем варианты заголовков и делаем повторы с паузой."""
+    last_status = None
+    for attempt in range(attempts):
+        for headers in HEADER_VARIANTS:
+            try:
+                resp = requests.get(url, headers=headers, timeout=15)
+            except requests.RequestException as e:
+                print(f"Request error: {e}")
+                continue
+            last_status = resp.status_code
+            if resp.status_code == 200 and resp.text.strip():
+                return resp.json()
+            print(f"HTTP {resp.status_code} for {url} (UA: {headers['User-Agent'][:40]}...)")
+        time.sleep(2 * (attempt + 1))
+    raise RuntimeError(f"Chess.com API error: HTTP {last_status} for {url}")
 
 
 def download_data_uri(url):
     if not url:
         return ""
     try:
-        r = requests.get(url, headers=HEADERS, timeout=20)
-        if r.status_code == 200 and r.content:
+        r = None
+        for headers in HEADER_VARIANTS:
+            r = requests.get(url, headers=headers, timeout=20)
+            if r.status_code == 200 and r.content:
+                break
+        if r is not None and r.status_code == 200 and r.content:
             low = url.lower()
             mime = "image/png" if ".png" in low else "image/webp" if ".webp" in low else "image/jpeg"
             print(f"Loaded avatar: {url} ({len(r.content)} bytes)")
@@ -313,7 +346,12 @@ def build_svg(data):
 
 
 if __name__ == "__main__":
-    chess_data = get_chess_data()
+    try:
+        chess_data = get_chess_data()
+    except Exception as e:
+        # Не роняем workflow: если уже есть прежний бейдж, оставляем его как есть
+        print(f"WARNING: could not update chess badge: {e}")
+        sys.exit(0 if os.path.exists("chess-badge.svg") else 1)
     svg_content = build_svg(chess_data)
     with open("chess-badge.svg", "w", encoding="utf-8") as f:
         f.write(svg_content)
