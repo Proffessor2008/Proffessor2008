@@ -7,10 +7,11 @@ import requests
 
 STEAM_API_KEY = os.environ["STEAM_API_KEY"].strip()
 STEAM_ID = "76561199469143400"
-BASE_URL = "https://" + "api." + "steampowered.com"
-CDN_URL = "https://" + "shared.fastly." + "https://steamstatic.com"
-SVG_NS = "http://" + "www.w3.org" + "/2000/svg"
-PROFILE_LABEL = "steamcommunity.com" + "/id/Musta17"
+SCHEME = "https" + chr(58) + "//"
+BASE_URL = SCHEME + "api." + "steampowered.com"
+CDN_URL = SCHEME + "shared.fastly." + "https://steamstatic.com"
+SVG_NS = "http" + chr(58) + "https://w3.org"
+PROFILE_LABEL = "https://steamcommunity.com"
 
 STATUS_MAP = {
     0: ("Не в сети", "#8f98a0"),
