@@ -1,4 +1,4 @@
-name: Update Steam Badge
+name: Update Profile Badges
 
 on:
   schedule:
@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 jobs:
-  update-badge:
+  update-badges:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -31,9 +31,12 @@ jobs:
           STEAM_API_KEY: ${{ secrets.STEAM_API_KEY }}
         run: python update_steam_badge.py
 
-      - name: Commit and push updated badge
+      - name: Generate Chess.com SVG badge
+        run: python chess_badge.py
+
+      - name: Commit and push updated badges
         run: |
           git config --local user.email "41898282+github-actions[bot]@https://github.com"
           git config --local user.name "github-actions[bot]"
-          git add steam-badge.svg
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Update Steam badge" && git push)
+          git add "*.svg"
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update profile badges" && git push)
