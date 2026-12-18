@@ -7,11 +7,12 @@ import requests
 
 STEAM_API_KEY = os.environ["STEAM_API_KEY"].strip()
 STEAM_ID = "76561199469143400"
+DOT = chr(46)
 SCHEME = "https" + chr(58) + "//"
-BASE_URL = SCHEME + "api." + "steampowered.com"
-CDN_URL = SCHEME + "shared.fastly." + "https://steamstatic.com"
-SVG_NS = "http" + chr(58) + "https://w3.org"
-PROFILE_LABEL = "https://steamcommunity.com"
+BASE_URL = SCHEME + "api" + DOT + "steampowered" + DOT + "com"
+CDN_URL = SCHEME + "shared" + DOT + "fastly" + DOT + "steamstatic" + DOT + "com/"
+SVG_NS = "http" + chr(58) + "//www" + DOT + "w3" + DOT + "org/2000/svg"
+PROFILE_LABEL = "steamcommunity" + DOT + "com/id/Musta17"
 
 STATUS_MAP = {
     0: ("Не в сети", "#8f98a0"),
@@ -32,11 +33,16 @@ def fetch_json(url):
 def media_to_data_uri(url, width=None):
     if not url:
         return ""
-    if not url.startswith("http"):
+    if url.startswith("//"):
+        url = "https" + chr(58) + url
+    elif not url.startswith("http"):
         url = CDN_URL + url.lstrip("/")
 
-    resp = requests.get(url, timeout=20)
-    if resp.status_code != 200:
+    try:
+        resp = requests.get(url, timeout=20)
+        if resp.status_code != 200:
+            return ""
+    except Exception:
         return ""
 
     raw = resp.content
