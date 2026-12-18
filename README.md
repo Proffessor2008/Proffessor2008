@@ -1,1 +1,1 @@
-[![Steam Profile](steam-badge.svg)](https://steamcommunity.com)
+<img src="steam-badge.svg" width="100%">
