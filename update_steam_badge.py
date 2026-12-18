@@ -10,7 +10,10 @@ STEAM_ID = "76561199469143400"
 DOT = chr(46)
 SCHEME = "https" + chr(58) + "//"
 BASE_URL = SCHEME + "api" + DOT + "steampowered" + DOT + "com"
-CDN_URL = SCHEME + "shared" + DOT + "fastly" + DOT + "steamstatic" + DOT + "com/"
+CDN_BASES = [
+    SCHEME + "shared" + DOT + "fastly" + DOT + "steamstatic" + DOT + "com/community_assets/images/",
+    SCHEME + "cdn" + DOT + "akamai" + DOT + "steamstatic" + DOT + "com/steamcommunity/public/images/",
+]
 SVG_NS = "http" + chr(58) + "//www" + DOT + "w3" + DOT + "org/2000/svg"
 PROFILE_LABEL = "steamcommunity" + DOT + "com/id/Musta17"
 
@@ -27,46 +30,61 @@ STATUS_MAP = {
 def fetch_json(url):
     resp = requests.get(url, timeout=15)
     if resp.status_code != 200 or not resp.text.strip():
-        raise RuntimeError(f"Steam API error: HTTP {resp.status_code} | Body: {resp.text[:200]}")
+        raise RuntimeError(f"Steam API error: HTTP {resp.status_code}")
     return resp.json()
 
-def media_to_data_uri(url, width=None):
-    if not url:
-        return ""
-    if url.startswith("//"):
-        url = "https" + chr(58) + url
-    elif not url.startswith("http"):
-        url = CDN_URL + url.lstrip("/")
+def download_bytes(path_or_url):
+    if not path_or_url:
+        return None, ""
+    candidates = []
+    if path_or_url.startswith("//"):
+        candidates.append("https" + chr(58) + path_or_url)
+    elif path_or_url.startswith("http"):
+        candidates.append(path_or_url)
+    else:
+        clean = path_or_url.lstrip("/")
+        for base in CDN_BASES:
+            candidates.append(base + clean)
 
-    try:
-        resp = requests.get(url, timeout=20)
-        if resp.status_code != 200:
-            return ""
-    except Exception:
+    for url in candidates:
+        try:
+            r = requests.get(url, timeout=20)
+            if r.status_code == 200 and r.content:
+                print(f"Loaded: {url} ({len(r.content)} bytes)")
+                return r.content, url.lower()
+        except Exception as e:
+            print(f"Failed {url}: {e}")
+    return None, ""
+
+def to_gif_b64(raw_bytes, ext, width):
+    with tempfile.TemporaryDirectory() as tmp:
+        in_path = os.path.join(tmp, f"in.{ext}")
+        out_path = os.path.join(tmp, "out.gif")
+        with open(in_path, "wb") as f:
+            f.write(raw_bytes)
+        scale = f"scale={width}:-1:flags=lanczos," if width else ""
+        vf = f"fps=12,{scale}split[s0][s1];[s0]palettegen=max_colors=64[p];[s1][p]paletteuse=dither=bayer"
+        subprocess.run(
+            ["ffmpeg", "-y", "-i", in_path, "-vf", vf, "-loop", "0", out_path],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        if os.path.exists(out_path) and os.path.getsize(out_path) > 0:
+            with open(out_path, "rb") as f:
+                return base64.b64encode(f.read()).decode("utf-8")
+    return ""
+
+def media_to_data_uri(path_or_url, width=None, force_gif=False):
+    raw, lower_url = download_bytes(path_or_url)
+    if not raw:
         return ""
 
-    raw = resp.content
-    lower_url = url.lower()
-
-    if lower_url.endswith((".webm", ".mp4")):
-        with tempfile.TemporaryDirectory() as tmp:
-            in_path = os.path.join(tmp, "in.webm")
-            out_path = os.path.join(tmp, "out.gif")
-            with open(in_path, "wb") as f:
-                f.write(raw)
-            scale = f"scale={width}:-1:flags=lanczos," if width else ""
-            vf = f"fps=12,{scale}split[s0][s1];[s0]palettegen=max_colors=64[p];[s1][p]paletteuse=dither=bayer"
-            subprocess.run(
-                ["ffmpeg", "-y", "-i", in_path, "-vf", vf, "-loop", "0", out_path],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-            )
-            if os.path.exists(out_path):
-                with open(out_path, "rb") as f:
-                    b64 = base64.b64encode(f.read()).decode("utf-8")
-                return f"data:image/gif;base64,{b64}"
-        return ""
+    if lower_url.endswith((".webm", ".mp4")) or (force_gif and lower_url.endswith(".png")):
+        ext = "webm" if lower_url.endswith(".webm") else "mp4" if lower_url.endswith(".mp4") else "png"
+        gif_b64 = to_gif_b64(raw, ext, width)
+        if gif_b64:
+            return f"data:image/gif;base64,{gif_b64}"
 
     mime = "image/png" if lower_url.endswith(".png") else "image/gif" if lower_url.endswith(".gif") else "image/jpeg"
     b64 = base64.b64encode(raw).decode("utf-8")
@@ -92,18 +110,19 @@ def get_steam_data():
 
     items_url = f"{BASE_URL}/IPlayerService/GetProfileItemsEquipped/v1/?key={STEAM_API_KEY}&steamid={STEAM_ID}"
     items = fetch_json(items_url).get("response", {})
+    print("Equipped items keys:", list(items.keys()))
 
     anim_avatar = items.get("animated_avatar", {})
-    avatar_src = anim_avatar.get("image_small") or anim_avatar.get("movie_webm") or summary["avatarfull"]
-    avatar_uri = media_to_data_uri(avatar_src, width=84) or media_to_data_uri(summary["avatarfull"])
+    avatar_src = anim_avatar.get("image_small") or anim_avatar.get("movie_webm") or anim_avatar.get("image_large") or ""
+    avatar_uri = media_to_data_uri(avatar_src, width=84, force_gif=True) or media_to_data_uri(summary["avatarfull"])
 
     frame_item = items.get("avatar_frame", {})
     frame_src = frame_item.get("image_small") or frame_item.get("image_large") or ""
-    frame_uri = media_to_data_uri(frame_src, width=104)
+    frame_uri = media_to_data_uri(frame_src, width=104, force_gif=True)
 
     bg_item = items.get("mini_profile_background", {}) or items.get("profile_background", {})
     bg_src = bg_item.get("movie_webm") or bg_item.get("image_large") or ""
-    bg_uri = media_to_data_uri(bg_src, width=460)
+    bg_uri = media_to_data_uri(bg_src, width=460, force_gif=False)
 
     return {
         "name": html.escape(summary.get("personaname", "Musta")),
@@ -129,12 +148,12 @@ def build_svg(data):
     if data["bg_uri"]:
         bg_layer = f'''
   <image x="0" y="0" width="460" height="145" href="{data['bg_uri']}" preserveAspectRatio="xMidYMid slice" clip-path="url(#cardClip)"/>
-  <rect width="460" height="145" rx="8" fill="#171a21" fill-opacity="0.62"/>'''
+  <rect width="460" height="145" rx="8" fill="#171a21" fill-opacity="0.58"/>'''
 
     frame_layer = ""
     if data["frame_uri"]:
         frame_layer = f'''
-  <image x="11" y="11" width="86" height="86" href="{data['frame_uri']}"/>'''
+  <image x="10" y="10" width="88" height="88" href="{data['frame_uri']}"/>'''
     else:
         frame_layer = f'''
   <rect x="18" y="18" width="72" height="72" rx="6" fill="none" stroke="{status_color}" stroke-width="2"/>'''
@@ -184,3 +203,4 @@ if __name__ == "__main__":
     svg_content = build_svg(steam_data)
     with open("steam-badge.svg", "w", encoding="utf-8") as f:
         f.write(svg_content)
+    print(f"Saved steam-badge.svg ({len(svg_content)} bytes)")
