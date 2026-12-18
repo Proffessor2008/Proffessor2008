@@ -5,6 +5,7 @@ import requests
 
 STEAM_API_KEY = os.environ["STEAM_API_KEY"]
 STEAM_ID = "76561199469143400"
+BASE_URL = "https://steampowered.com"
 
 STATUS_MAP = {
     0: ("Не в сети", "#8f98a0"),
@@ -17,31 +18,19 @@ STATUS_MAP = {
 }
 
 def get_steam_data():
-    summary_url = (
-        f"https://steampowered.com"
-        f"?key={STEAM_API_KEY}&steamids={STEAM_ID}"
-    )
+    summary_url = f"{BASE_URL}/ISteamUser/GetPlayerSummaries/v0002/?key={STEAM_API_KEY}&steamids={STEAM_ID}"
     summary = requests.get(summary_url, timeout=15).json()["response"]["players"][0]
 
-    level_url = (
-        f"https://steampowered.com"
-        f"?key={STEAM_API_KEY}&steamid={STEAM_ID}"
-    )
+    level_url = f"{BASE_URL}/IPlayerService/GetSteamLevel/v1/?key={STEAM_API_KEY}&steamid={STEAM_ID}"
     level = requests.get(level_url, timeout=15).json()["response"].get("player_level", 0)
 
-    games_url = (
-        f"https://steampowered.com"
-        f"?key={STEAM_API_KEY}&steamid={STEAM_ID}&include_played_free_games=1&format=json"
-    )
+    games_url = f"{BASE_URL}/IPlayerService/GetOwnedGames/v0001/?key={STEAM_API_KEY}&steamid={STEAM_ID}&include_played_free_games=1&format=json"
     games_resp = requests.get(games_url, timeout=15).json().get("response", {})
     game_count = games_resp.get("game_count", 0)
     total_minutes = sum(g.get("playtime_forever", 0) for g in games_resp.get("games", []))
     total_hours = round(total_minutes / 60, 1)
 
-    recent_url = (
-        f"https://steampowered.com"
-        f"?key={STEAM_API_KEY}&steamid={STEAM_ID}&format=json"
-    )
+    recent_url = f"{BASE_URL}/IPlayerService/GetRecentlyPlayedGames/v0001/?key={STEAM_API_KEY}&steamid={STEAM_ID}&format=json"
     recent_resp = requests.get(recent_url, timeout=15).json().get("response", {})
     recent_minutes = sum(g.get("playtime_2weeks", 0) for g in recent_resp.get("games", []))
     recent_hours = round(recent_minutes / 60, 1)
