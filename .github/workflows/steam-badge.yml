@@ -20,6 +20,9 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
       - name: Install dependencies
         run: pip install requests
 
@@ -30,7 +33,7 @@ jobs:
 
       - name: Commit and push updated badge
         run: |
-          git config --local user.email "github-actions[bot]@https://github.com"
+          git config --local user.email "41898282+github-actions[bot]@https://github.com"
           git config --local user.name "github-actions[bot]"
           git add steam-badge.svg
           git diff --quiet && git diff --staged --quiet || (git commit -m "Update Steam badge" && git push)
