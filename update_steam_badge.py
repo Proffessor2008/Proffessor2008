@@ -56,14 +56,14 @@ def download_bytes(path_or_url):
             print(f"Failed {url}: {e}")
     return None, ""
 
-def to_gif_b64(raw_bytes, ext, width):
+def to_gif_b64(raw_bytes, ext, width, fps=10, colors=48):
     with tempfile.TemporaryDirectory() as tmp:
         in_path = os.path.join(tmp, f"in.{ext}")
         out_path = os.path.join(tmp, "out.gif")
         with open(in_path, "wb") as f:
             f.write(raw_bytes)
         scale = f"scale={width}:-1:flags=lanczos," if width else ""
-        vf = f"fps=12,{scale}split[s0][s1];[s0]palettegen=max_colors=64[p];[s1][p]paletteuse=dither=bayer"
+        vf = f"fps={fps},{scale}split[s0][s1];[s0]palettegen=max_colors={colors}[p];[s1][p]paletteuse=dither=bayer"
         subprocess.run(
             ["ffmpeg", "-y", "-i", in_path, "-vf", vf, "-loop", "0", out_path],
             stdout=subprocess.DEVNULL,
@@ -72,21 +72,26 @@ def to_gif_b64(raw_bytes, ext, width):
         )
         if os.path.exists(out_path) and os.path.getsize(out_path) > 0:
             with open(out_path, "rb") as f:
-                return base64.b64encode(f.read()).decode("utf-8")
+                data = f.read()
+                print(f"Optimized GIF ({ext} -> gif): {len(data)} bytes")
+                return base64.b64encode(data).decode("utf-8")
     return ""
 
-def media_to_data_uri(path_or_url, width=None, force_gif=False):
+def media_to_data_uri(path_or_url, width=None, optimize_gif=False, fps=10, colors=48):
     raw, lower_url = download_bytes(path_or_url)
     if not raw:
         return ""
 
-    if lower_url.endswith((".webm", ".mp4")) or (force_gif and lower_url.endswith(".png")):
-        ext = "webm" if lower_url.endswith(".webm") else "mp4" if lower_url.endswith(".mp4") else "png"
-        gif_b64 = to_gif_b64(raw, ext, width)
+    is_video = lower_url.endswith((".webm", ".mp4"))
+    is_heavy_anim = optimize_gif and lower_url.endswith((".gif", ".png", ".apng"))
+
+    if is_video or is_heavy_anim:
+        ext = lower_url.rsplit(".", 1)[-1]
+        gif_b64 = to_gif_b64(raw, ext, width, fps=fps, colors=colors)
         if gif_b64:
             return f"data:image/gif;base64,{gif_b64}"
 
-    mime = "image/png" if lower_url.endswith(".png") else "image/gif" if lower_url.endswith(".gif") else "image/jpeg"
+    mime = "image/png" if lower_url.endswith((".png", ".apng")) else "image/gif" if lower_url.endswith(".gif") else "image/jpeg"
     b64 = base64.b64encode(raw).decode("utf-8")
     return f"data:{mime};base64,{b64}"
 
@@ -110,19 +115,18 @@ def get_steam_data():
 
     items_url = f"{BASE_URL}/IPlayerService/GetProfileItemsEquipped/v1/?key={STEAM_API_KEY}&steamid={STEAM_ID}"
     items = fetch_json(items_url).get("response", {})
-    print("Equipped items keys:", list(items.keys()))
 
     anim_avatar = items.get("animated_avatar", {})
     avatar_src = anim_avatar.get("image_small") or anim_avatar.get("movie_webm") or anim_avatar.get("image_large") or ""
-    avatar_uri = media_to_data_uri(avatar_src, width=84, force_gif=True) or media_to_data_uri(summary["avatarfull"])
+    avatar_uri = media_to_data_uri(avatar_src, width=84, optimize_gif=True, fps=12, colors=64) or media_to_data_uri(summary["avatarfull"])
 
     frame_item = items.get("avatar_frame", {})
     frame_src = frame_item.get("image_small") or frame_item.get("image_large") or ""
-    frame_uri = media_to_data_uri(frame_src, width=104, force_gif=True)
+    frame_uri = media_to_data_uri(frame_src, width=104, optimize_gif=True, fps=10, colors=48)
 
     bg_item = items.get("mini_profile_background", {}) or items.get("profile_background", {})
     bg_src = bg_item.get("movie_webm") or bg_item.get("image_large") or ""
-    bg_uri = media_to_data_uri(bg_src, width=460, force_gif=False)
+    bg_uri = media_to_data_uri(bg_src, width=360, optimize_gif=True, fps=8, colors=40)
 
     return {
         "name": html.escape(summary.get("personaname", "Musta")),
